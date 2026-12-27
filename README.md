@@ -1,101 +1,103 @@
-# wearable-edu-ml
+# Exam vs Baseline Classification from Wearable Signals
 
-Machine learning on wearable / biological signals (EDA, heart rate / HRV, skin temperature, motion)
-to detect **stress / arousal / engagement-like states** relevant to **AI in Education**.
+Can a model tell exam periods from non-exam periods using wearable signals from a student
+it has never seen?
 
-The project is built around one idea from the literature: reported accuracies in this field are often
-inflated by within-subject evaluation. Models here are evaluated with **leave-one-subject-out (LOSO)**
-cross-validation, so no learner appears in both training and test data. A random window split is
-included only as a comparison.
+This project uses 29,448 signal windows from 10 students, with 18 features from electrodermal
+activity (EDA), heart rate and heart rate variability (HR/HRV), skin temperature and movement (ACC).
 
-> **Current status:** the results in this README come from synthetic data. This pipeline has not yet
-> been evaluated on the real WESAD files.
+**Note on the labels:** baseline means before and after the exam, and exam means the exam period.
+There is no validated stress label, so these results are not evidence of stress detection.
 
-## Features
+## Data
 
-- Loader for the public **WESAD** wearable dataset (Empatica E4 wrist signals), plus a **synthetic
-  generator** so the full pipeline runs without downloading anything.
-- Windowing and hand-crafted features: EDA (tonic/phasic split, SCR peaks), blood volume pulse / heart rate,
-  HRV (time-domain), skin temperature, accelerometer magnitude.
-- Models: Logistic Regression, Random Forest, Gradient Boosting (scikit-learn).
-- Evaluation: LOSO CV with accuracy, macro-F1, per-subject scores, confusion matrix, and a
-  within-subject (random split) baseline so you can see the optimism gap.
-- Reproducible CLI and a small test suite.
+- Source: [A Wearable Exam Stress Dataset for Predicting Cognitive Performance in Real-World Settings](https://physionet.org/content/wearable-exam-stress/1.0.0/),
+  version 1.0.0, PhysioNet (Empatica E4 wristband)
+- Licence: [ODC Attribution License (ODC-By)](https://opendatacommons.org/licenses/by/1-0/)
+- Attribution: Contains information from the dataset above, which is made available under the
+  [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).
+- Citation: Amin, M. R., Wickramasuriya, D., & Faghih, R. T. (2022). A Wearable Exam Stress Dataset
+  for Predicting Cognitive Performance in Real-World Settings (version 1.0.0). PhysioNet.
+  https://doi.org/10.13026/kvkb-aj90
+- Original publication: Amin, M. R., Wickramasuriya, D. S., & Faghih, R. T. (2022). A Wearable Exam
+  Stress Dataset for Predicting Grades using Physiological Signals. IEEE Healthcare Innovations and
+  Point of Care Technologies (HI-POCT).
+- PhysioNet citation: Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C.,
+  Johnson, A., Mark, R. G., & Heldt, T. (2026). PhysioNet as a global platform for biomedical
+  research. Nature Health. https://doi.org/10.1038/s44360-026-00096-z
+- Recordings: 10 college students during two midterms (1.5 hours each) and a final exam (3 hours).
+  According to the dataset page, all exams started at 9:00 AM US Central time, and the study was
+  approved by the University of Houston Institutional Review Board.
+- These are public recordings; I did not collect them.
+- Input: a window-level feature table, `exam_stress_features_29448.csv`, derived from the raw files
+- Exam windows: 48.8% of all windows
 
-## Quick start
+## Method
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .
+- Models: Logistic Regression, Random Forest (200 trees) and Gradient Boosting (scikit-learn)
+- Evaluation: leave-one-student-out (LOSO) cross-validation
+- Preprocessing: median imputation and standardisation, fitted on the training students only
+- Uncertainty: 95% bootstrap confidence intervals over students and Wilcoxon signed-rank tests
 
-# 1. Run end to end on synthetic data (no download needed)
-python -m weduml.run --source synthetic --model rf
+## Results
 
-# 2. Run on real WESAD (see data/README.md for download steps)
-python -m weduml.run --source wesad --data-dir data/WESAD --model rf
-```
+| Model (LOSO) | Balanced accuracy, per-student mean (95% CI) | Macro-F1, pooled | AUC, per-student mean |
+|---|---|---|---|
+| Majority baseline | 0.500 (0.500–0.500) | 0.339 | 0.500 |
+| Logistic Regression | 0.821 (0.796–0.843) | 0.825 | 0.888 |
+| Random Forest | 0.836 (0.815–0.855) | 0.839 | 0.885 |
+| Gradient Boosting | 0.815 (0.770–0.851) | 0.820 | 0.885 |
 
-Results are written to `results/` as JSON plus a confusion-matrix PNG.
+All three models beat the majority baseline for all 10 students (Wilcoxon p = 0.002).
 
-Useful flags: `--task binary` (stress vs not stress), `--model lr|rf|gb`, `--subject-norm`
-(z-score features within each subject without using labels), `--window 30 --step 15`.
+### Random split vs unseen students
 
-Note: `--subject-norm` uses the held-out subject's recording to compute the normalisation. This
-would not be available at the start of a live session, so report these scores separately.
-
-## What the synthetic run shows (sanity check only)
-
-| Setting (12 synthetic subjects, RF, 3 classes) | Accuracy |
+| Random Forest evaluation | Balanced accuracy, pooled |
 |---|---|
-| Random window split (leaky) | 0.976 |
-| Leave-one-subject-out | 0.537 |
-| Leave-one-subject-out + `--subject-norm` | 1.000 |
+| Random window split (same students in train and test) | 0.936 |
+| Leave-one-student-out | 0.840 |
 
-The first two rows are the point of the project: in the synthetic data, individual baselines (resting
-heart rate, tonic EDA) differ more between people than the condition effect does, so a leaky split
-looks great and a cross-subject model does not. The last row is 1.000 because the synthetic generator
-is clean. It is not a research result. Performance on real data still has to be measured.
+The random split is 9.6 points higher, so it overstates performance on new students.
 
-## Status
+### Which signals matter (Random Forest, LOSO)
 
-- Tested: feature extraction, windowing, LOSO/baseline evaluation, per-subject normalization (`pytest`).
-- **Not yet tested on real data:** the WESAD loader was written to the dataset's documented pickle layout
-  but has not been run against the real files. Run it once on one subject and check the printed
-  window counts before trusting results.
+| Features | Number | Balanced accuracy, per-student mean |
+|---|---|---|
+| All | 18 | 0.836 |
+| No movement | 16 | 0.834 |
+| EDA + HR/HRV | 14 | 0.825 |
+| EDA only | 9 | 0.806 |
+| Temperature only | 2 | 0.797 |
+| Movement only | 2 | 0.730 |
+| HR/HRV only | 5 | 0.723 |
 
-## Project layout
+In permutation tests on held-out students, shuffling EDA features reduced balanced accuracy by
+0.298, compared with 0.033 for temperature, 0.018 for movement and 0.004 for HR/HRV.
 
-```
-src/weduml/
-  data.py        # WESAD loader + synthetic generator
-  features.py    # windowing and feature extraction
-  models.py      # model zoo
-  evaluate.py    # LOSO and within-subject evaluation
-  run.py         # CLI entry point
-tests/           # pytest tests
-data/README.md   # how to get WESAD
-notebooks/       # add your exploration here
-```
+### Per-student normalisation
 
-## Roadmap ideas
+No tested normalisation improved on the unnormalised Random Forest (0.836).
 
-- Add the STEW / MAT EEG datasets for cognitive-load detection.
-- Add a 1D-CNN / LSTM on raw windows and compare against handcrafted features.
-- Collect a small classroom pilot with consent and ethics approval.
-- Add SHAP explanations and a Streamlit dashboard.
+## Limitations
 
-## Related literature
+- The sample is small (10 students), so intervals and p-values should be read with caution.
+- Temperature alone and movement alone also separate the two periods well above the baseline.
+  Differences in activity, setting or time may contribute to the scores.
+- The labels rely on timing assumptions from the first processing step (a fixed 30-minute offset
+  and fixed exam durations). These still need checking against the documented 9:00 AM start times.
+- The dataset authors note that the recordings contain motion artifacts.
 
-- Ba et al. (2023), *Measuring emotions in education using wearable devices*, Computers & Education.
-- Di Lascio et al. (2018), *Unobtrusive assessment of students' emotional engagement during lectures using EDA sensors*, IMWUT.
-- Meini et al. (2025), *AI for the analysis of biometric data from wearables in education*, Sensors.
+## How to run
 
-## Ethics
+1. Install: `numpy`, `pandas`, `matplotlib`, `scipy`, `scikit-learn`, `jupyter`.
+2. Set the `EXAM_CSV` environment variable to the path of the feature table.
+3. Open `exam_stress_analysis_from_csv.ipynb` and run all cells. In Google Colab, mount Drive
+   first; outside Colab, skip the Drive cell.
 
-Physiological data from students is sensitive. Any real data collection needs informed consent, ethics
-approval, data minimisation and secure storage. This repo ships only synthetic data and code.
+Tables, a figure and a summary are saved to `results_from_csv/`. A full run takes a long time.
 
-## License
+## Next steps
 
-MIT
+- Check exam start and end times against the raw data.
+- Compare heart rate derived from blood volume pulse with the dataset's own `HR.csv`.
+- Flag windows with large movement.
