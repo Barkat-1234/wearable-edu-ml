@@ -4,8 +4,12 @@ Machine learning on wearable / biological signals (EDA, heart rate / HRV, skin t
 to detect **stress / arousal / engagement-like states** relevant to **AI in Education**.
 
 The project is built around one idea from the literature: reported accuracies in this field are often
-inflated by within-subject evaluation. Everything here is evaluated with **leave-one-subject-out (LOSO)**
-cross-validation, so no learner appears in both training and test data.
+inflated by within-subject evaluation. Models here are evaluated with **leave-one-subject-out (LOSO)**
+cross-validation, so no learner appears in both training and test data. A random window split is
+included only as a comparison.
+
+> **Current status:** the results in this README come from synthetic data. This pipeline has not yet
+> been evaluated on the real WESAD files.
 
 ## Features
 
@@ -35,9 +39,12 @@ python -m weduml.run --source wesad --data-dir data/WESAD --model rf
 Results are written to `results/` as JSON plus a confusion-matrix PNG.
 
 Useful flags: `--task binary` (stress vs not stress), `--model lr|rf|gb`, `--subject-norm`
-(z-score features within each subject, label-free), `--window 30 --step 15`.
+(z-score features within each subject without using labels), `--window 30 --step 15`.
 
-### What the synthetic run shows (sanity check only)
+Note: `--subject-norm` uses the held-out subject's recording to compute the normalisation. This
+would not be available at the start of a live session, so report these scores separately.
+
+## What the synthetic run shows (sanity check only)
 
 | Setting (12 synthetic subjects, RF, 3 classes) | Accuracy |
 |---|---|
@@ -45,12 +52,12 @@ Useful flags: `--task binary` (stress vs not stress), `--model lr|rf|gb`, `--sub
 | Leave-one-subject-out | 0.537 |
 | Leave-one-subject-out + `--subject-norm` | 1.000 |
 
-The first two rows are the point of the project: individual baselines (resting heart rate, tonic EDA)
-differ more between people than the condition effect does, so a leaky split looks great and a
-cross-subject model does not. The last row is 1.000 because the synthetic generator is clean. Do not
-quote it as a result. Real WESAD numbers will be lower, and that is the number to report.
+The first two rows are the point of the project: in the synthetic data, individual baselines (resting
+heart rate, tonic EDA) differ more between people than the condition effect does, so a leaky split
+looks great and a cross-subject model does not. The last row is 1.000 because the synthetic generator
+is clean. It is not a research result. Performance on real data still has to be measured.
 
-### Status
+## Status
 
 - Tested: feature extraction, windowing, LOSO/baseline evaluation, per-subject normalization (`pytest`).
 - **Not yet tested on real data:** the WESAD loader was written to the dataset's documented pickle layout
